@@ -294,7 +294,25 @@
             var id = App.Settings.get('engine');
             if (ids.indexOf(id) < 0) id = ids[0];
             P.create(id);
+            // Standby TV-a (preko noci): aplikacija i player (AVPlay) se zamrznu; po paljenju je ostajao crn
+            // ekran dok se aplikacija ne ugasi. Nakon dugog skrivanja ili "rupe" u vremenu (JS je bio
+            // zamrznut) aplikacija se cisto pokrene ispocetka - isto sto je korisnik radio rucno.
+            var hiddenAt = 0, lastTick = Date.now();
+            var LONG_HIDDEN = 20 * 60 * 1000, FROZEN_GAP = 10 * 60 * 1000;
+            function freshStart(why) {
+                U.log && U.log('fresh start after ' + why);
+                try { P.saveResume(); } catch (e) { }
+                try { if (P.engine) P.engine.stop(); } catch (e) { }
+                setTimeout(function () { window.location.reload(); }, 50);
+            }
+            setInterval(function () {
+                var now = Date.now();
+                if (now - lastTick > FROZEN_GAP && !document.hidden) { lastTick = now; freshStart('standby'); return; }
+                lastTick = now;
+            }, 30000);
             document.addEventListener('visibilitychange', function () {
+                if (document.hidden) hiddenAt = Date.now();
+                else if (hiddenAt && Date.now() - hiddenAt > LONG_HIDDEN) { hiddenAt = 0; freshStart('long hidden'); return; }
                 if (!P.engine) return;
                 if (document.hidden) { P.saveResume(); P.engine.suspend(); return; }
                 // Povratak iz multitaskinga / Multi View: live nakon restore() zna ostati crn,
